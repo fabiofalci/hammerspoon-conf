@@ -65,15 +65,9 @@ function M.formatMinutes(m)
 	return string.format("%dm", r)
 end
 
-function M.formatCountdown(seconds)
-	seconds = math.max(0, math.floor(seconds))
-	local h = math.floor(seconds / 3600)
-	local m = math.floor((seconds % 3600) / 60)
-	local s = seconds % 60
-	if h > 0 then
-		return string.format("%d:%02d:%02d", h, m, s)
-	end
-	return string.format("%02d:%02d", m, s)
+-- Whole minutes left in a task, rounded up (so it never says 0m while running).
+function M.minutesLeft(entry, now)
+	return math.max(0, math.ceil((entry.finish - now) / 60))
 end
 
 -- Turns user input into an end timestamp, minute precision like now_plus.

@@ -132,10 +132,12 @@ describe("formatting", function()
 		eq("0m", core.formatMinutes(0))
 	end)
 
-	it("formats countdowns", function()
-		eq("23:14", core.formatCountdown(23 * 60 + 14))
-		eq("1:05:02", core.formatCountdown(3902))
-		eq("00:00", core.formatCountdown(-5))
+	it("rounds minutes left up", function()
+		local e = { start = at(2026, 12, 15, 10, 21), finish = at(2026, 12, 15, 11, 1) }
+		eq(40, core.minutesLeft(e, at(2026, 12, 15, 10, 21)))
+		eq(8, core.minutesLeft(e, at(2026, 12, 15, 10, 53, 30)))
+		eq(1, core.minutesLeft(e, at(2026, 12, 15, 11, 0, 59)))
+		eq(0, core.minutesLeft(e, at(2026, 12, 15, 11, 5)))
 	end)
 end)
 

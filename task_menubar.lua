@@ -11,7 +11,9 @@ local M = {}
 local APTS_DIR = os.getenv("HOME") .. "/.local/share/calcurse"
 local APTS = APTS_DIR .. "/apts"
 local DURATIONS = { 25, 40, 60, 90 }
-local ICON = "◷"
+-- Menubar title: no countdown, just whether a task is running. Details are in the menu.
+local TITLE_BUSY = "● Busy"
+local TITLE_FREE = "○ Free"
 
 M.entries = {}
 M.startedHere = {} -- raw lines of tasks started from this menu (we notify when they end)
@@ -57,13 +59,19 @@ end
 local function tick()
 	local now = os.time()
 	local cur = core.current(M.entries, now)
+	local title, tooltip
 	if cur then
-		M.menubar:setTitle(ICON .. " " .. core.formatCountdown(cur.finish - now))
-		M.menubar:setTooltip(cur.name .. " — until " .. hhmm(cur.finish))
+		title, tooltip = TITLE_BUSY, cur.name .. " — until " .. hhmm(cur.finish)
 	else
-		local mins = todayMinutes(now)
-		M.menubar:setTitle(mins > 0 and (ICON .. " " .. core.formatMinutes(mins)) or ICON)
-		M.menubar:setTooltip("Focused today: " .. core.formatMinutes(mins))
+		title, tooltip = TITLE_FREE, "Focused today: " .. core.formatMinutes(todayMinutes(now))
+	end
+	if title ~= M.title then
+		M.title = title
+		M.menubar:setTitle(title)
+	end
+	if tooltip ~= M.tooltip then
+		M.tooltip = tooltip
+		M.menubar:setTooltip(tooltip)
 	end
 
 	local last = M.entries[#M.entries]
@@ -240,7 +248,7 @@ local function buildMenu()
 	if cur then
 		add({ title = cur.name, disabled = true })
 		add({
-			title = string.format("Until %s · %s left", hhmm(cur.finish), core.formatCountdown(cur.finish - now)),
+			title = string.format("Until %s · %s left", hhmm(cur.finish), core.formatMinutes(core.minutesLeft(cur, now))),
 			disabled = true,
 		})
 		add({ title = "-" })
@@ -296,7 +304,7 @@ local function buildMenu()
 
 	local today = core.tasksOn(M.entries, core.dayKey(now))
 	if #today > 0 then
-		add({ title = "Today", menu = dayMenu(today) })
+		add({ title = "Today: " .. core.formatMinutes(todayMinutes(now)), menu = dayMenu(today) })
 	end
 
 	local days, total = core.summarize(M.entries, now, 7)
