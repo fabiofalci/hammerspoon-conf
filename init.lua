@@ -2,6 +2,10 @@ require("shortcuts")
 require("raycast")
 -- require("menubars")
 
+-- Focus-task menubar (calcurse apts), ⌃⌥⌘T starts/switches a task
+local taskMenubar = require("task_menubar").start()
+hs.hotkey.bind({ "cmd", "alt", "ctrl" }, "T", taskMenubar.chooseTask)
+
 ---@diagnostic disable-next-line: undefined-global
 local hs = hs
 
