@@ -13,7 +13,7 @@ obj.version = "1.0"
 obj.author = "fabiofalci"
 obj.homepage = "https://github.com/fabiofalci/hammerspoon-conf/Spoons/SimpleWindowManager.spoon"
 
-local outterGap = 10
+local outterGap = 1
 local innerGap = 10
 local doubleOutterGap = outterGap * 2
 

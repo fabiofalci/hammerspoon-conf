@@ -1,0 +1,9 @@
+{
+  "diagnostics.disable": [
+    "logFrame",
+    "describe",
+    "it",
+    "undefined-field",
+        "undefined-global"
+  ]
+}

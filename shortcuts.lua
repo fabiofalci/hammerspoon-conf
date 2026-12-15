@@ -38,6 +38,10 @@ local actions = {
 	["plexamp"] = function()
 		hs.application.launchOrFocus("Plexamp")
 	end,
+	["archct-ssh"] = function()
+		-- hs.execute('alacritty -c "ssh archct -t tmux attach"')
+		hs.execute("alacritty")
+	end,
 }
 
 -- Define the choices table, linking to actions by ID
@@ -47,6 +51,7 @@ local choices = {
 	{ text = "Open Music Player", subText = "Opens the default music player", id = "open_music" },
 	{ text = "Disable pihole", subText = "Disables pihole for 5 min", id = "disable_pihole" },
 	{ text = "Plexamp", subText = "Open Plexamp", id = "plexamp" },
+	{ text = "ssh archct", subText = "Open archct", id = "archct-ssh" },
 }
 
 -- Create the chooser
