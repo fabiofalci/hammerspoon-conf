@@ -124,6 +124,43 @@ describe("parseDuration", function()
 	end)
 end)
 
+describe("durationOptions", function()
+	local opts = {
+		default = 40,
+		others = { 25, 40, 60 },
+		anchors = { { "09:55", "Standup" }, { "13:00", "Lunch" }, { "18:00", "Clock out" } },
+	}
+	local function specs(list)
+		local out = {}
+		for _, o in ipairs(list) do
+			out[#out + 1] = o.spec
+		end
+		return table.concat(out, ",")
+	end
+
+	it("puts 40 first when it ends before the next anchor", function()
+		local list = core.durationOptions(at(2026, 12, 15, 10, 21, 30), opts)
+		eq("40,13:00,25,60", specs(list))
+		eq(at(2026, 12, 15, 11, 1), list[1].finish)
+		eq("Lunch", list[2].label)
+		eq(nil, list[1].label)
+	end)
+
+	it("puts the anchor first when 40 would run past it", function()
+		eq("09:55,40,25,60", specs(core.durationOptions(at(2026, 12, 15, 9, 20), opts)))
+		eq("13:00,40,25,60", specs(core.durationOptions(at(2026, 12, 15, 12, 30), opts)))
+		eq("18:00,40,25,60", specs(core.durationOptions(at(2026, 12, 15, 17, 30), opts)))
+	end)
+
+	it("puts the anchor first when 40 ends exactly on it", function()
+		eq("13:00,40,25,60", specs(core.durationOptions(at(2026, 12, 15, 12, 20), opts)))
+	end)
+
+	it("drops anchors that have passed", function()
+		eq("40,25,60", specs(core.durationOptions(at(2026, 12, 15, 18, 30), opts)))
+	end)
+end)
+
 describe("formatting", function()
 	it("formats minutes", function()
 		eq("43m", core.formatMinutes(43))
@@ -158,6 +195,29 @@ describe("current", function()
 		eq(nil, core.current(sample, at(2026, 12, 15, 11, 1)))
 		eq(nil, core.current(sample, at(2026, 12, 15, 10, 0)))
 		eq(nil, core.current({}, at(2026, 12, 15, 10, 0)))
+	end)
+end)
+
+describe("extendBase", function()
+	local e = entry("12/15/2026 @ 15:33 -> 12/15/2026 @ 16:13|Task")
+	it("is the planned end while running", function()
+		eq(e.finish, core.extendBase(e, at(2026, 12, 15, 16, 0, 20)))
+	end)
+	it("is now (to the minute) once ended", function()
+		eq(at(2026, 12, 15, 16, 15), core.extendBase(e, at(2026, 12, 15, 16, 15, 29)))
+		eq(e.finish, core.extendBase(e, at(2026, 12, 15, 16, 13, 10)))
+	end)
+end)
+
+describe("shouldNotify", function()
+	local e = entry("12/15/2026 @ 15:33 -> 12/15/2026 @ 16:13|Task")
+	it("waits until the end", function()
+		eq(false, core.shouldNotify(e, at(2026, 12, 15, 16, 12, 59)))
+		eq(true, core.shouldNotify(e, at(2026, 12, 15, 16, 13)))
+		eq(true, core.shouldNotify(e, at(2026, 12, 15, 16, 18)))
+	end)
+	it("drops stale ends", function()
+		eq(false, core.shouldNotify(e, at(2026, 12, 15, 16, 18, 1)))
 	end)
 end)
 

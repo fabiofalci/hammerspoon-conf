@@ -70,6 +70,18 @@ function M.minutesLeft(entry, now)
 	return math.max(0, math.ceil((entry.finish - now) / 60))
 end
 
+-- Where "+N min" counts from: the planned end while running, now once it has ended.
+function M.extendBase(entry, now)
+	return math.max(entry.finish, M.floorMinute(now))
+end
+
+-- Notify for a watched task once it ends, but not hours later (e.g. Hammerspoon
+-- was not running at the time): stale ends are dropped silently.
+M.NOTIFY_GRACE = 5 * 60
+function M.shouldNotify(entry, now)
+	return entry.finish <= now and now - entry.finish <= M.NOTIFY_GRACE
+end
+
 -- Turns user input into an end timestamp, minute precision like now_plus.
 -- Accepts: "40", "40m", "40min", "1h", "1h30", "1h30m", or an absolute "9:55"/"09:55".
 function M.parseDuration(input, now)
@@ -115,6 +127,43 @@ function M.parseDuration(input, now)
 		return nil, "Duration must be positive"
 	end
 	return M.floorMinute(now) + mins * 60
+end
+
+-- Duration options in picking order; the first is what Enter picks.
+-- opts.default: usual length in minutes; opts.others: other lengths;
+-- opts.anchors: fixed end times { {"09:55", "Standup"}, ... }.
+-- Normally the default comes first, but when it would run past the next
+-- anchor (standup, lunch, clock out), ending at that anchor comes first.
+-- Returns { {spec, finish, label}, ... }: spec is parseDuration input,
+-- label is the anchor's name (nil for plain lengths).
+function M.durationOptions(now, opts)
+	local base = M.floorMinute(now)
+	local nextAnchor
+	for _, a in ipairs(opts.anchors or {}) do
+		local finish = M.parseDuration(a[1], now)
+		if finish and (not nextAnchor or finish < nextAnchor.finish) then
+			nextAnchor = { spec = a[1], finish = finish, label = a[2] }
+		end
+	end
+
+	local function len(m)
+		return { spec = tostring(m), finish = base + m * 60 }
+	end
+
+	local out = {}
+	local default = len(opts.default)
+	if nextAnchor and nextAnchor.finish <= default.finish then
+		out[1], out[2] = nextAnchor, default
+	else
+		out[1] = default
+		out[2] = nextAnchor
+	end
+	for _, m in ipairs(opts.others or {}) do
+		if m ~= opts.default then
+			out[#out + 1] = len(m)
+		end
+	end
+	return out
 end
 
 -- The task in progress: the last line, if now is inside its interval.

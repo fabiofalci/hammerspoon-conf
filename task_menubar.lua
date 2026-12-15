@@ -10,14 +10,32 @@ local M = {}
 
 local APTS_DIR = os.getenv("HOME") .. "/.local/share/calcurse"
 local APTS = APTS_DIR .. "/apts"
-local DURATIONS = { 25, 40, 60, 90 }
+-- Duration picker: 40 min first, unless that would run past the next fixed
+-- end time, then ending at that time comes first.
+local DURATION_OPTS = {
+	default = 40,
+	others = { 25, 60, 90 },
+	anchors = { { "09:55", "Standup" }, { "13:00", "Lunch" }, { "18:00", "Clock out" } },
+}
 -- Menubar title: no countdown, just whether a task is running. Details are in the menu.
 local TITLE_BUSY = "● Busy"
 local TITLE_FREE = "○ Free"
 
 M.entries = {}
-M.startedHere = {} -- raw lines of tasks started from this menu (we notify when they end)
-M.notified = {}
+
+-- Raw apts line of the task to notify about when it ends: one started or
+-- extended from this menu. Kept in hs.settings so it survives config reloads.
+local WATCH_KEY = "taskMenubar.watching"
+local function watching()
+	return hs.settings.get(WATCH_KEY)
+end
+local function watch(line)
+	if line then
+		hs.settings.set(WATCH_KEY, line)
+	else
+		hs.settings.clear(WATCH_KEY)
+	end
+end
 
 local function hhmm(ts)
 	return os.date("%H:%M", ts)
@@ -75,14 +93,16 @@ local function tick()
 	end
 
 	local last = M.entries[#M.entries]
-	if last and M.startedHere[last.raw] and not M.notified[last.raw] and last.finish <= now then
-		M.notified[last.raw] = true
-		notifyDone(last)
+	if last and last.raw == watching() and last.finish <= now then
+		watch(nil)
+		if core.shouldNotify(last, now) then
+			notifyDone(last)
+		end
 	end
 end
 
--- Changes the end time of the last task (task_updatetime.sh). Keeps the
--- end-of-task notification if the task was started here.
+-- Changes the end time of the last task (task_updatetime.sh). A future end
+-- (extending) gets the end-of-task notification; ending it now does not.
 local function setLastEnd(e, finish)
 	if finish <= e.start then
 		return fail("end would be before the start (" .. hhmm(e.start) .. ")")
@@ -92,9 +112,7 @@ local function setLastEnd(e, finish)
 	if not ok then
 		return fail(err)
 	end
-	if M.startedHere[e.raw] then
-		M.startedHere[line] = true
-	end
+	watch(finish > os.time() and line or nil)
 	reload()
 	tick()
 end
@@ -116,7 +134,7 @@ local function startTask(name, finish)
 	if not ok then
 		return fail(err)
 	end
-	M.startedHere[line] = true
+	watch(line)
 	reload()
 	tick()
 	hs.alert.show(string.format("%s until %s", name, hhmm(finish)), 2)
@@ -124,12 +142,13 @@ end
 
 local function durationChoices(now)
 	local out = {}
-	for _, m in ipairs(DURATIONS) do
-		out[#out + 1] = {
-			text = core.formatMinutes(m),
-			subText = "until " .. hhmm(core.floorMinute(now) + m * 60),
-			spec = tostring(m),
-		}
+	for _, o in ipairs(core.durationOptions(now, DURATION_OPTS)) do
+		local mins = core.formatMinutes(math.floor((o.finish - core.floorMinute(now)) / 60))
+		if o.label then
+			out[#out + 1] = { text = "Until " .. o.spec .. " · " .. o.label, subText = mins, spec = o.spec }
+		else
+			out[#out + 1] = { text = mins, subText = "until " .. hhmm(o.finish), spec = o.spec }
+		end
 	end
 	return out
 end
@@ -234,6 +253,20 @@ local function dayMenu(tasks)
 	return items
 end
 
+local function extendMenu(e, now)
+	local base = core.extendBase(e, now)
+	local items = {}
+	for _, m in ipairs({ 5, 10, 15, 30 }) do
+		items[#items + 1] = {
+			title = "+" .. m .. " min → " .. hhmm(base + m * 60),
+			fn = function()
+				setLastEnd(e, core.extendBase(e, os.time()) + m * 60)
+			end,
+		}
+	end
+	return items
+end
+
 local function buildMenu()
 	reload()
 	local now = os.time()
@@ -258,16 +291,7 @@ local function buildMenu()
 				setLastEnd(cur, core.floorMinute(os.time()))
 			end,
 		})
-		local extend = {}
-		for _, m in ipairs({ 5, 10, 15, 30 }) do
-			extend[#extend + 1] = {
-				title = "+" .. m .. " min → " .. hhmm(cur.finish + m * 60),
-				fn = function()
-					setLastEnd(cur, cur.finish + m * 60)
-				end,
-			}
-		end
-		add({ title = "Extend", menu = extend })
+		add({ title = "Extend", menu = extendMenu(cur, now) })
 		add({ title = "Switch task…", fn = chooseTask })
 	else
 		add({ title = "Start task…", fn = chooseTask })
@@ -283,6 +307,12 @@ local function buildMenu()
 			end
 			add({ title = "Continue “" .. last.name .. "”", menu = cont })
 			local nowMin = core.floorMinute(now)
+			if nowMin > last.start then
+				add({
+					title = string.format("Extend “%s” (ended %s)", last.name, hhmm(last.finish)),
+					menu = extendMenu(last, now),
+				})
+			end
 			if nowMin > last.start and nowMin ~= last.finish then
 				add({
 					title = string.format("Set last task end to now (%s → %s)", hhmm(last.finish), hhmm(nowMin)),
