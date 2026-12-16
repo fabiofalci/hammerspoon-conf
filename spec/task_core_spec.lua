@@ -276,6 +276,21 @@ describe("standup", function()
 	end)
 end)
 
+describe("notification script", function()
+	it("quotes AppleScript strings", function()
+		eq('"plain"', core.appleScriptString("plain"))
+		eq('"say \\"hi\\""', core.appleScriptString('say "hi"'))
+		eq('"back\\\\slash"', core.appleScriptString("back\\slash"))
+	end)
+	it("builds the done notification", function()
+		local e = entry('12/16/2026 @ 09:06 -> 12/16/2026 @ 09:55|Fix "quotes"')
+		eq(
+			'display notification "09:06–09:55 (49m)" with title "Done: Fix \\"quotes\\""',
+			core.doneNotificationScript(e)
+		)
+	end)
+end)
+
 describe("file access", function()
 	local a = "12/15/2026 @ 09:12 -> 12/15/2026 @ 09:55|First"
 	local b = "12/15/2026 @ 10:21 -> 12/15/2026 @ 11:01|Second"

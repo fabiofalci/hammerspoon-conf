@@ -20,6 +20,7 @@ local DURATION_OPTS = {
 -- Menubar title: no countdown, just whether a task is running. Details are in the menu.
 local TITLE_BUSY = "● Busy"
 local TITLE_FREE = "○ Free"
+local DONE_SOUND = "Glass" -- any name from /System/Library/Sounds
 
 M.entries = {}
 
@@ -58,20 +59,18 @@ local function todayMinutes(now)
 	return days[1] and days[1].minutes or 0
 end
 
+-- Notification via a separate osascript process, like task_run.sh: macOS
+-- shows it under Script Editor, so it doesn't depend on Hammerspoon's own
+-- notification permission. The sound and on-screen alert are played by
+-- Hammerspoon directly, so they work even if the notification is hidden.
 local function notifyDone(e)
-	hs.notify
-		.new({
-			title = "Done: " .. e.name,
-			informativeText = string.format(
-				"%s–%s (%s)",
-				hhmm(e.start),
-				hhmm(e.finish),
-				core.formatMinutes(core.minutes(e))
-			),
-			soundName = hs.notify.defaultNotificationSound,
-			withdrawAfter = 0,
-		})
-		:send()
+	print("task_menubar: done " .. e.raw)
+	hs.task.new("/usr/bin/osascript", nil, { "-e", core.doneNotificationScript(e) }):start()
+	local sound = hs.sound.getByName(DONE_SOUND)
+	if sound then
+		sound:play()
+	end
+	hs.alert.show("Done: " .. e.name, 5)
 end
 
 local function tick()

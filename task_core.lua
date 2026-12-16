@@ -263,6 +263,22 @@ function M.standupText(tasks)
 	return table.concat(lines, "\n")
 end
 
+-- A Lua string as an AppleScript string literal.
+function M.appleScriptString(s)
+	return '"' .. s:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
+end
+
+-- osascript source for a "task done" notification (as task_run.sh sends).
+function M.doneNotificationScript(entry)
+	local text = string.format(
+		"%s–%s (%s)",
+		os.date("%H:%M", entry.start),
+		os.date("%H:%M", entry.finish),
+		M.formatMinutes(M.minutes(entry))
+	)
+	return "display notification " .. M.appleScriptString(text) .. " with title " .. M.appleScriptString("Done: " .. entry.name)
+end
+
 -- ===== File access =====
 
 function M.readEntries(path)
